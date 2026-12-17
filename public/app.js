@@ -19,6 +19,7 @@ const netbarText = $("netbar-text");
 const netbarRetry = $("netbar-retry");
 
 const QUICK_LINKS = [
+	{ label: "جوجل", badge: "G", url: "https://www.google.com" },
 	{ label: "بينج", badge: "B", url: "https://www.bing.com" },
 	{ label: "يوتيوب", badge: "YT", url: "https://www.youtube.com" },
 	{ label: "فيسبوك", badge: "f", url: "https://www.facebook.com" },
@@ -26,7 +27,6 @@ const QUICK_LINKS = [
 	{ label: "إنستجرام", badge: "IG", url: "https://www.instagram.com" },
 	{ label: "ويكيبيديا", badge: "W", url: "https://ar.wikipedia.org" },
 	{ label: "ChatGPT", badge: "AI", url: "https://chatgpt.com" },
-	{ label: "درايف", badge: "D", url: "https://drive.google.com" },
 	{ label: "افهمها صح", badge: "E", url: "https://zomorod-eg.github.io/ifhamha-sah/" },
 ];
 
