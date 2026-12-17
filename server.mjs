@@ -46,6 +46,11 @@ function resolveFile(urlPath) {
 
 const server = http.createServer(async (req, res) => {
 	const urlPath = req.url || "/";
+	if (urlPath === "/healthz") {
+		res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+		res.end(JSON.stringify({ ok: true, uptime: Math.round(process.uptime()) }));
+		return;
+	}
 	if (req.method !== "GET" && req.method !== "HEAD") {
 		res.writeHead(405, { "content-type": "text/plain" }).end("Method Not Allowed");
 		return;
@@ -94,7 +99,13 @@ const server = http.createServer(async (req, res) => {
 	}
 });
 
+server.keepAliveTimeout = 75_000;
+server.headersTimeout = 80_000;
+server.requestTimeout = 0;
+
 server.on("upgrade", (req, socket, head) => {
+	socket.setTimeout(0);
+	socket.setNoDelay(true);
 	if ((req.url || "").startsWith("/wisp/")) {
 		wispServer.routeRequest(req, socket, head);
 	} else {
