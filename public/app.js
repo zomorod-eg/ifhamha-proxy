@@ -39,7 +39,7 @@ function normalizeInput(raw) {
 	if (/^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(value)) return value;
 	if (/^(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(value)) return "http://" + value;
 	if (/^[\w-]+(\.[\w-]+)+(:\d+)?(\/|$|\?)/.test(value)) return "https://" + value;
-	return "https://www.google.com/search?q=" + encodeURIComponent(value);
+	return "https://www.bing.com/search?q=" + encodeURIComponent(value);
 }
 
 function hostOf(url) {
