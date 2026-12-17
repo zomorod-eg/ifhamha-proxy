@@ -275,7 +275,7 @@ button { background: none; border: 0; padding: 0; cursor: pointer; }
 /* ---------- connection banner ---------- */
 .netbar {
 	position: absolute;
-	top: 10px;
+	bottom: 14px;
 	right: 10px;
 	left: 10px;
 	z-index: 8;
