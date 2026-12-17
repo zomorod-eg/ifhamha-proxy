@@ -133,11 +133,12 @@ async function checkConnection(announce = true) {
 	probing = true;
 	const ok = await probeWisp();
 	probing = false;
+	const changed = ok !== wispOnline;
 	wispOnline = ok;
 	if (ok) {
 		failures = 0;
 		setNetbar(false);
-	} else if (announce) {
+	} else if (announce || changed) {
 		failures += 1;
 		setNetbar(
 			true,
@@ -163,17 +164,20 @@ async function retryConnection() {
 
 netbarRetry.addEventListener("click", retryConnection);
 
-// Keep the free instance awake while the page is open, and notice when it drops.
+// Keep the free instance awake while the page is open.
 setInterval(() => {
 	if (document.visibilityState !== "visible") return;
 	fetch("/healthz", { cache: "no-store" }).catch(() => {});
-	if (!wispOnline) checkConnection(false);
-}, 180_000);
+}, 150_000);
 
-setInterval(() => {
-	if (document.visibilityState !== "visible") return;
-	if (!wispOnline) checkConnection(false);
-}, 20_000);
+// Watch the Wisp endpoint: fast retries while it is down, slow heartbeat while up.
+async function monitorLoop() {
+	if (document.visibilityState === "visible") {
+		await checkConnection(!wispOnline);
+	}
+	setTimeout(monitorLoop, wispOnline ? 30_000 : 10_000);
+}
+setTimeout(monitorLoop, 15_000);
 
 /* ---------------- tabs ---------------- */
 
