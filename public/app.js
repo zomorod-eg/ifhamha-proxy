@@ -14,9 +14,12 @@ const bootText = $("boot-text");
 const bootErr = $("boot-err");
 const backBtn = $("go-back");
 const reloadBtn = $("go-reload");
+const netbar = $("netbar");
+const netbarText = $("netbar-text");
+const netbarRetry = $("netbar-retry");
 
 const QUICK_LINKS = [
-	{ label: "جوجل", badge: "G", url: "https://www.google.com" },
+	{ label: "بينج", badge: "B", url: "https://www.bing.com" },
 	{ label: "يوتيوب", badge: "YT", url: "https://www.youtube.com" },
 	{ label: "فيسبوك", badge: "f", url: "https://www.facebook.com" },
 	{ label: "تيك توك", badge: "TT", url: "https://www.tiktok.com" },
@@ -30,6 +33,9 @@ const QUICK_LINKS = [
 let controller = null;
 const tabs = [];
 let activeTab = null;
+let wispOnline = false;
+let probing = false;
+let failures = 0;
 
 /* ---------------- helpers ---------------- */
 
@@ -90,6 +96,84 @@ function currentUrlOf(tab) {
 		return tab.url;
 	}
 }
+
+/* ---------------- connection state ---------------- */
+
+function setNetbar(show, text) {
+	netbar.hidden = !show;
+	if (text) netbarText.textContent = text;
+}
+
+function probeWisp(timeoutMs = 9000) {
+	return new Promise((resolve) => {
+		let settled = false;
+		let socket;
+		const finish = (ok) => {
+			if (settled) return;
+			settled = true;
+			try {
+				socket && socket.close();
+			} catch {}
+			resolve(ok);
+		};
+		try {
+			socket = new WebSocket(WISP_URL);
+			socket.onopen = () => finish(true);
+			socket.onerror = () => finish(false);
+			socket.onclose = () => finish(false);
+			setTimeout(() => finish(false), timeoutMs);
+		} catch {
+			finish(false);
+		}
+	});
+}
+
+async function checkConnection(announce = true) {
+	if (probing) return wispOnline;
+	probing = true;
+	const ok = await probeWisp();
+	probing = false;
+	wispOnline = ok;
+	if (ok) {
+		failures = 0;
+		setNetbar(false);
+	} else if (announce) {
+		failures += 1;
+		setNetbar(
+			true,
+			failures >= 4
+				? "الشبكة اللي انت عليها بتمنع الاتصال بالسيرفر. جرّب واي فاي تاني أو افتحه من الموبايل."
+				: "مفيش اتصال بالسيرفر — بنحاول تاني…"
+		);
+	}
+	return ok;
+}
+
+async function retryConnection() {
+	setNetbar(true, "بنحاول نتوصّل تاني…");
+	const ok = await checkConnection();
+	if (ok) {
+		const url = activeTab && activeTab.url;
+		setNetbar(false);
+		if (url) navigate(url);
+	} else {
+		setNetbar(true, "لسه مفيش اتصال — السيرفر ممكن يكون بينام، جرّب تاني بعد شوية");
+	}
+}
+
+netbarRetry.addEventListener("click", retryConnection);
+
+// Keep the free instance awake while the page is open, and notice when it drops.
+setInterval(() => {
+	if (document.visibilityState !== "visible") return;
+	fetch("/healthz", { cache: "no-store" }).catch(() => {});
+	if (!wispOnline) checkConnection(false);
+}, 180_000);
+
+setInterval(() => {
+	if (document.visibilityState !== "visible") return;
+	if (!wispOnline) checkConnection(false);
+}, 20_000);
 
 /* ---------------- tabs ---------------- */
 
@@ -172,6 +256,7 @@ function navigate(raw) {
 	tab.frame.go(url);
 	tab.el.classList.add("active");
 	activateTab(tab);
+	if (!wispOnline) checkConnection(false);
 }
 
 /* ---------------- boot ---------------- */
@@ -214,6 +299,7 @@ async function boot() {
 		bootEl.hidden = true;
 		activateTab(null);
 		homeEl.hidden = false;
+		checkConnection();
 	} catch (error) {
 		setBoot("المتصفح مشتغلش");
 		bootErr.hidden = false;
@@ -256,8 +342,7 @@ for (const link of QUICK_LINKS) {
 	const btn = document.createElement("button");
 	btn.type = "button";
 	btn.className = "quick";
-	btn.innerHTML =
-		'<span class="badge">' + link.badge + "</span><span>" + link.label + "</span>";
+	btn.innerHTML = '<span class="badge">' + link.badge + "</span><span>" + link.label + "</span>";
 	btn.addEventListener("click", () => navigate(link.url));
 	$("quick-grid").appendChild(btn);
 }
