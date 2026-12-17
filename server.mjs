@@ -158,7 +158,15 @@ const server = http.createServer(async (req, res) => {
 	const pathOnly = urlPath.split("?")[0];
 	if (pathOnly === "/healthz") {
 		res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-		res.end(JSON.stringify({ ok: true, uptime: Math.round(process.uptime()) }));
+		const mem = process.memoryUsage();
+		res.end(
+			JSON.stringify({
+				ok: true,
+				uptime: Math.round(process.uptime()),
+				rss_mb: Math.round((mem.rss / 1048576) * 10) / 10,
+				heap_mb: Math.round((mem.heapUsed / 1048576) * 10) / 10,
+			})
+		);
 		return;
 	}
 
