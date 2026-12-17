@@ -288,7 +288,16 @@ async function waitForServiceWorker(registration) {
 async function boot() {
 	try {
 		setBoot("بنحمّل المتصفح…");
-		const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+		const registration = await navigator.serviceWorker.register("/sw.js", {
+			scope: "/",
+			updateViaCache: "none",
+		});
+		registration.update().catch(() => {});
+		navigator.serviceWorker.addEventListener("controllerchange", () => {
+			if (sessionStorage.getItem("sw-reloaded") === "1") return;
+			sessionStorage.setItem("sw-reloaded", "1");
+			location.reload();
+		});
 		const sw = await waitForServiceWorker(registration);
 		if (!sw) throw new Error("service worker not active");
 
