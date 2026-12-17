@@ -1,0 +1,21 @@
+{
+  "name": "ifhamha-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "بروكسي ويب مبني على Scramjet + Wisp",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@mercuryworkshop/epoxy-tls": "2.1.20-1",
+    "@mercuryworkshop/epoxy-transport": "3.0.2",
+    "@mercuryworkshop/scramjet": "2.1.0",
+    "@mercuryworkshop/scramjet-controller": "0.1.0",
+    "@mercuryworkshop/wisp-js": "0.5.4",
+    "ws": "8.23.3"
+  }
+}
