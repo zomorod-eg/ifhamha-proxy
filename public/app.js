@@ -1,0 +1,275 @@
+import EpoxyTransport from "/vendor/epoxy.js";
+
+const PREFIX = "/~/sj/";
+const WISP_URL =
+	(location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/wisp/";
+
+const $ = (id) => document.getElementById(id);
+const tabsEl = $("tabs");
+const framesEl = $("frames");
+const homeEl = $("home");
+const addrEl = $("address");
+const bootEl = $("boot");
+const bootText = $("boot-text");
+const bootErr = $("boot-err");
+const backBtn = $("go-back");
+const reloadBtn = $("go-reload");
+
+const QUICK_LINKS = [
+	{ label: "جوجل", badge: "G", url: "https://www.google.com" },
+	{ label: "يوتيوب", badge: "YT", url: "https://www.youtube.com" },
+	{ label: "فيسبوك", badge: "f", url: "https://www.facebook.com" },
+	{ label: "تيك توك", badge: "TT", url: "https://www.tiktok.com" },
+	{ label: "إنستجرام", badge: "IG", url: "https://www.instagram.com" },
+	{ label: "ويكيبيديا", badge: "W", url: "https://ar.wikipedia.org" },
+	{ label: "ChatGPT", badge: "AI", url: "https://chatgpt.com" },
+	{ label: "درايف", badge: "D", url: "https://drive.google.com" },
+	{ label: "افهمها صح", badge: "E", url: "https://zomorod-eg.github.io/ifhamha-sah/" },
+];
+
+let controller = null;
+const tabs = [];
+let activeTab = null;
+
+/* ---------------- helpers ---------------- */
+
+function normalizeInput(raw) {
+	const value = (raw || "").trim();
+	if (!value) return null;
+	if (/^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(value)) return value;
+	if (/^(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(value)) return "http://" + value;
+	if (/^[\w-]+(\.[\w-]+)+(:\d+)?(\/|$|\?)/.test(value)) return "https://" + value;
+	return "https://www.google.com/search?q=" + encodeURIComponent(value);
+}
+
+function hostOf(url) {
+	try {
+		return new URL(url).hostname.replace(/^www\./, "");
+	} catch {
+		return url.slice(0, 24);
+	}
+}
+
+function cleanTarget(target) {
+	try {
+		const u = new URL(target);
+		for (const key of [...u.searchParams.keys()]) {
+			if (key.startsWith("$")) u.searchParams.delete(key);
+		}
+		return u.toString();
+	} catch {
+		return target;
+	}
+}
+
+function decodeProxied(loc) {
+	const raw = loc.pathname + loc.search + loc.hash;
+	const marker = raw.toLowerCase().indexOf("http%3a%2f%2f");
+	if (marker >= 0) {
+		try {
+			return cleanTarget(decodeURIComponent(raw.slice(marker)));
+		} catch {}
+	}
+	const parts = loc.pathname.split("/").filter(Boolean);
+	for (let i = 0; i < parts.length; i++) {
+		try {
+			const candidate = decodeURIComponent(parts.slice(i).join("/"));
+			if (/^https?:\/\//i.test(candidate)) return cleanTarget(candidate + loc.search);
+		} catch {}
+	}
+	return null;
+}
+
+function currentUrlOf(tab) {
+	try {
+		const win = tab.el.contentWindow;
+		if (!win) return tab.url;
+		const loc = new URL(win.location.href);
+		return decodeProxied(loc) || tab.url;
+	} catch {
+		return tab.url;
+	}
+}
+
+/* ---------------- tabs ---------------- */
+
+function renderTabs() {
+	tabsEl.textContent = "";
+	for (const tab of tabs) {
+		const el = document.createElement("button");
+		el.type = "button";
+		el.className = "tab" + (tab === activeTab ? " active" : "");
+		el.title = tab.url || "تبويب جديد";
+		const title = document.createElement("span");
+		title.className = "tab-title";
+		title.textContent = tab.url ? hostOf(tab.url) : "تبويب جديد";
+		const close = document.createElement("span");
+		close.className = "tab-x";
+		close.innerHTML = '<svg class="i"><use href="#i-close" /></svg>';
+		close.addEventListener("click", (ev) => {
+			ev.stopPropagation();
+			closeTab(tab);
+		});
+		el.append(title, close);
+		el.addEventListener("click", () => activateTab(tab));
+		tabsEl.appendChild(el);
+	}
+}
+
+function activateTab(tab) {
+	activeTab = tab;
+	for (const t of tabs) t.el.classList.toggle("active", t === tab);
+	homeEl.hidden = Boolean(tab && tab.url);
+	addrEl.value = tab && tab.url ? currentUrlOf(tab) : "";
+	backBtn.disabled = !tab || !tab.url;
+	reloadBtn.disabled = !tab || !tab.url;
+	renderTabs();
+}
+
+function newTab() {
+	const el = document.createElement("iframe");
+	el.className = "frame";
+	el.setAttribute("allow", "clipboard-write; fullscreen; autoplay; encrypted-media; picture-in-picture");
+	el.setAttribute("referrerpolicy", "no-referrer");
+	framesEl.appendChild(el);
+	const tab = { el, frame: controller.createFrame(el), url: "" };
+	el.addEventListener("load", () => {
+		if (!tab.url) return;
+		const live = currentUrlOf(tab);
+		if (live && live !== tab.url) tab.url = live;
+		if (tab === activeTab) addrEl.value = tab.url;
+		renderTabs();
+	});
+	tabs.push(tab);
+	activateTab(tab);
+	return tab;
+}
+
+function closeTab(tab) {
+	const index = tabs.indexOf(tab);
+	if (index === -1) return;
+	tabs.splice(index, 1);
+	tab.el.remove();
+	if (activeTab === tab) {
+		const next = tabs[index] || tabs[index - 1] || null;
+		if (next) activateTab(next);
+		else {
+			activeTab = null;
+			homeEl.hidden = false;
+			addrEl.value = "";
+			backBtn.disabled = true;
+			reloadBtn.disabled = true;
+			renderTabs();
+		}
+	}
+}
+
+function navigate(raw) {
+	const url = normalizeInput(raw);
+	if (!url) return;
+	const tab = activeTab || newTab();
+	tab.url = url;
+	tab.frame.go(url);
+	tab.el.classList.add("active");
+	activateTab(tab);
+}
+
+/* ---------------- boot ---------------- */
+
+function setBoot(text) {
+	bootText.textContent = text;
+}
+
+async function waitForServiceWorker(registration) {
+	if (navigator.serviceWorker.controller) return navigator.serviceWorker.controller;
+	await Promise.race([
+		navigator.serviceWorker.ready.then(() => {}),
+		new Promise((resolve) => {
+			const done = () => {
+				navigator.serviceWorker.removeEventListener("controllerchange", done);
+				resolve();
+			};
+			navigator.serviceWorker.addEventListener("controllerchange", done);
+			setTimeout(done, 6000);
+		}),
+	]);
+	return navigator.serviceWorker.controller || registration.active || registration.waiting;
+}
+
+async function boot() {
+	try {
+		setBoot("بنحمّل المتصفح…");
+		const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+		const sw = await waitForServiceWorker(registration);
+		if (!sw) throw new Error("service worker not active");
+
+		setBoot("بنوصّل الاتصال…");
+		const transport = new EpoxyTransport({ wisp: WISP_URL });
+		controller = new $scramjetController.Controller({
+			serviceworker: sw,
+			transport,
+		});
+		await controller.wait();
+
+		bootEl.hidden = true;
+		activateTab(null);
+		homeEl.hidden = false;
+	} catch (error) {
+		setBoot("المتصفح مشتغلش");
+		bootErr.hidden = false;
+		bootErr.textContent = String((error && error.message) || error);
+		console.error(error);
+	}
+}
+
+/* ---------------- wiring ---------------- */
+
+$("home-form").addEventListener("submit", (ev) => {
+	ev.preventDefault();
+	navigate($("home-input").value);
+});
+$("address-form").addEventListener("submit", (ev) => {
+	ev.preventDefault();
+	navigate(addrEl.value);
+});
+$("new-tab").addEventListener("click", () => {
+	newTab();
+	homeEl.hidden = false;
+	addrEl.value = "";
+	$("home-input").focus();
+});
+$("brand-home").addEventListener("click", () => {
+	if (!activeTab) {
+		homeEl.hidden = false;
+		return;
+	}
+	activeTab.url = "";
+	activeTab.el.classList.remove("active");
+	homeEl.hidden = false;
+	addrEl.value = "";
+	renderTabs();
+});
+backBtn.addEventListener("click", () => activeTab && activeTab.frame.back());
+reloadBtn.addEventListener("click", () => activeTab && activeTab.frame.reload());
+
+for (const link of QUICK_LINKS) {
+	const btn = document.createElement("button");
+	btn.type = "button";
+	btn.className = "quick";
+	btn.innerHTML =
+		'<span class="badge">' + link.badge + "</span><span>" + link.label + "</span>";
+	btn.addEventListener("click", () => navigate(link.url));
+	$("quick-grid").appendChild(btn);
+}
+
+setInterval(() => {
+	if (!activeTab || !activeTab.url) return;
+	const live = currentUrlOf(activeTab);
+	if (live && live !== activeTab.url) {
+		activeTab.url = live;
+		if (document.activeElement !== addrEl) addrEl.value = live;
+		renderTabs();
+	}
+}, 900);
+
+boot();
